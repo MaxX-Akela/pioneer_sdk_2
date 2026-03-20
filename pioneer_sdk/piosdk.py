@@ -6,6 +6,7 @@ import threading
 import socket
 import sys
 import time
+from types import SimpleNamespace
 
 
 class Pioneer(mavwifi.Wifi):
@@ -412,19 +413,6 @@ class Pioneer(mavwifi.Wifi):
         else:
             return False
 
-    def get_local_position_lps(self, get_last_received: bool = False):
-        """ Get position LPS"""
-        if 'LOCAL_POSITION_NED' in self.msg_archive:
-            msg_dict = self.msg_archive['LOCAL_POSITION_NED']
-            msg = msg_dict['msg']
-            if not msg_dict['is_read'].is_set() or (msg_dict['is_read'].is_set() and get_last_received):
-                msg_dict['is_read'].set()
-                return [msg.x, msg.y, msg.z]
-            else:
-                return None
-        else:
-            return None
-
     def get_dist_sensor_data(self, get_last_received: bool = False):
         """ Get altitude from TOF"""
         if 'DISTANCE_SENSOR' in self.msg_archive:
@@ -449,18 +437,6 @@ class Pioneer(mavwifi.Wifi):
                         'integrated_xgyro': msg.integrated_xgyro, 'integrated_ygyro': msg.integrated_ygyro,
                         'integrated_zgyro': msg.integrated_zgyro, 'temperature': msg.temperature,
                         'quality': msg.quality}
-            else:
-                return None
-        else:
-            return None
-
-    def get_battery_status(self, get_last_received: bool = False):
-        """ Returning battery remaining voltage """
-        if 'BATTERY_STATUS' in self.msg_archive:
-            msg_dict = self.msg_archive['BATTERY_STATUS']
-            if not msg_dict['is_read'].is_set() or (msg_dict['is_read'].is_set() and get_last_received):
-                msg_dict['is_read'].set()
-                return msg_dict['msg'].voltages[0] / 100
             else:
                 return None
         else:
@@ -543,3 +519,42 @@ class Pioneer(mavwifi.Wifi):
         """ End of Raspberry pi capture """
         return self._send_command_long(command_name='RPi_START_CAPTURE',
                                        command=mavutil.mavlink.MAV_CMD_IMAGE_STOP_CAPTURE)
+    
+    def get_telemetry(self):
+            """ Собирает всю телеметрию в один объект """
+
+            state = self.get_autopilot_state()
+
+            voltage = 0
+            if 'BATTERY_STATUS' in self.msg_archive:
+                voltage = self.msg_archive['BATTERY_STATUS']['msg'].voltages[0] / 100
+
+            lat, lon, alt = 0, 0, 0
+            if 'GLOBAL_POSITION_INT' in self.msg_archive:
+                gps_msg = self.msg_archive['GLOBAL_POSITION_INT']['msg']
+                lat, lon, alt = gps_msg.lat / 1e7, gps_msg.lon / 1e7, gps_msg.alt / 1000.0
+
+            roll, pitch, yaw = 0, 0, 0
+            roll_rate, pitch_rate, yaw_rate = 0, 0, 0
+            if 'ATTITUDE' in self.msg_archive:
+                att_msg = self.msg_archive['ATTITUDE']['msg']
+                roll, pitch, yaw = att_msg.roll, att_msg.pitch, att_msg.yaw
+                roll_rate, pitch_rate, yaw_rate = att_msg.rollspeed, att_msg.pitchspeed, att_msg.yawspeed
+
+            x, y, z = 0, 0, 0
+            vx, vy, vz = 0, 0, 0
+            if 'LOCAL_POSITION_NED' in self.msg_archive:
+                msg = self.msg_archive['LOCAL_POSITION_NED']['msg']
+                x, y, z = msg.x, msg.y, msg.z
+                vx, vy, vz = msg.vy, msg.vx, -msg.vz
+
+            return SimpleNamespace(
+                armed=(state == 'ARMED'),
+                mode=state,
+                x=x, y=y, z=z,
+                lat=lat, lon=lon, alt=alt,
+                vx=vx, vy=vy, vz=vz,
+                roll=roll, pitch=pitch, yaw=yaw,
+                roll_rate=roll_rate, pitch_rate=pitch_rate, yaw_rate=yaw_rate,
+                voltage=voltage
+            )
