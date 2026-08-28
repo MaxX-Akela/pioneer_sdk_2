@@ -555,6 +555,7 @@ class Pioneer(mavwifi.Wifi):
                 lat=lat, lon=lon, alt=alt,
                 vx=vx, vy=vy, vz=vz,
                 roll=roll, pitch=pitch, yaw=yaw,
-                roll_rate=roll_rate, pitch_rate=pitch_rate, yaw_rate=yaw_rate,
+                roll_rate=roll_rate, pitch_rate=pitch_rate,
+                yaw_rate=yaw_rate,
                 voltage=voltage
             )
